@@ -351,6 +351,7 @@ const TIX_SVG = '<svg width="22" height="15" viewBox="0 0 22 15" style="vertical
 const API_URL = (() => {
   const m = document.querySelector('meta[name="bv-api"]'); let u = (m && m.content || '').trim().replace(/\/+$/, '');
   if (u && !/^https:\/\//i.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/i.test(u)) u = 'https://' + u.replace(/^https?:\/\//i, '');
+  if (!u && !/(^|\.)railway\.app$|^localhost$|^127\.0\.0\.1$/i.test(location.hostname)) u = 'https://unblicked-roblox-production.up.railway.app';
   return u;
 })();
 const API_OK = /^https?:$/.test(location.protocol) || API_URL !== '';
