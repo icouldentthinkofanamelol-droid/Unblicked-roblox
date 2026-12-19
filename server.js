@@ -1,13 +1,13 @@
 // BlockyVerse account server: no dependencies, just Node 16+.
 // Run: node server.js
 // PORT (set by Railway; defaults to 3000 for local use only)
-// Owner is decided by account ID, not a password: 4794995913 is always an owner.
+// Owner is decided by account ID, not a password: 4923515948 is always an owner.
 // DATA_DIR=/data (optional: path of a persistent volume)
 // OWNER_IDS=1234567890,... (optional extra owner IDs)
 
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const PORT = +process.env.PORT || 3000, DIR = __dirname, DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
-const OWNER_ID = '4794995913';
+const OWNER_ID = '4923515948';
 
 fs.mkdirSync(SAVES, { recursive:true });
 
@@ -28,6 +28,7 @@ if (!db.bannedInstalls) db.bannedInstalls = {};
 const used = new Set(db.usedIds);
 const names = new Map(Object.values(db.accounts).map(a => [a.name.toLowerCase(), a.id]));
 
+db.owners = [];   // owners come only from OWNER_ID / OWNER_IDS, so a replaced ID loses owner status
 [OWNER_ID].concat((process.env.OWNER_IDS || '').split(',')).map(s => s.trim()).filter(id => /^\d{10}$/.test(id)).forEach(id => {
   if (!db.owners.includes(id)) db.owners.push(id);
 });
