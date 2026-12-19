@@ -1,11 +1,12 @@
 // BlockyVerse account server: no dependencies, just Node 16+.
 // Run: node server.js
-// PORT=3000
+// PORT (set by Railway; defaults to 3000 for local use only)
 // Owner is decided by account ID, not a password: 4794995913 is always an owner.
-// OWNER_IDS=1234567890,...
+// DATA_DIR=/data (optional: path of a persistent volume)
+// OWNER_IDS=1234567890,... (optional extra owner IDs)
 
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const PORT = +process.env.PORT || 3000, DIR = __dirname, DATA = path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
+const PORT = +process.env.PORT || 3000, DIR = __dirname, DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
 const OWNER_ID = '4794995913';
 
 fs.mkdirSync(SAVES, { recursive:true });
@@ -106,7 +107,8 @@ const send = (res, code, o) => {
     'Content-Type':'application/json',
     'Access-Control-Allow-Origin':'*',
     'Access-Control-Allow-Headers':'Content-Type, Authorization',
-    'Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS'
+    'Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS',
+    'Cache-Control':'no-store'
   });
   res.end(JSON.stringify(o));
 };
@@ -351,7 +353,7 @@ http.createServer(async (req, res) => {
 
   const f = path.normalize(path.join(DIR, p));
 
-  if (!f.startsWith(DIR + path.sep) || f.startsWith(DATA) || /server\.js$/.test(f)) {
+  if (!f.startsWith(DIR + path.sep) || f.startsWith(DATA) || /(^|[\\/])\./.test(path.relative(DIR, f)) || /server\.js$/.test(f)) {
     res.writeHead(404);
     return res.end();
   }
@@ -367,7 +369,7 @@ http.createServer(async (req, res) => {
     });
     res.end(d);
   });
-}).listen(PORT, () => {
-  console.log('BlockyVerse running at http://localhost:' + PORT);
+}).listen(PORT, '0.0.0.0', () => {
+  console.log('BlockyVerse listening on 0.0.0.0:' + PORT);
   console.log('Owner account IDs: ' + (db.owners.join(', ') || '(none)'));
 });
