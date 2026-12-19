@@ -227,7 +227,7 @@ select,textarea{background:#393b3d;border:0;color:#fff;border-radius:8px;padding
 <div id="home-screen" class="screen">
   <div class="layout">
     <div class="card">
-      <div class="greet"><div class="av-dot">🙂</div><div><div class="gh">Hello, <span id="greet-name"></span>!</div><div class="gs">Recommended for you</div></div></div>
+      <div class="greet"><div class="av-dot">🙂</div><div><div class="gh">Hello, <span id="greet-name"></span>!</div><div class="gs">Recommended for you</div></div><button class="btn btn-red" id="pardon-btn" style="display:none;margin-left:auto;width:auto;padding:8px 14px;font-size:14px">Pardon accounts</button></div>
       <div class="nav-tabs" id="game-tabs" style="margin:10px 0"><button class="tab-btn active" data-gt="official">Official</button><button class="tab-btn" data-gt="user">User Made</button></div>
       <div class="games" id="game-grid"></div>
     </div>
@@ -340,6 +340,7 @@ select,textarea{background:#393b3d;border:0;color:#fff;border-radius:8px;padding
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="pardon.js"></script>
 <script>
 if (typeof THREE === 'undefined') {
   document.body.insertAdjacentHTML('beforeend', '<div class="err"><b>Could not load the 3D engine (Three.js).</b><br>Check your internet connection or ad blocker, then reload.</div>');
@@ -613,6 +614,8 @@ function renderGameGrid() { $('game-grid').innerHTML = '';
 }); }
 renderGameGrid(); syncGames();
 document.querySelectorAll('#game-tabs .tab-btn').forEach(b => b.onclick = () => { gameTab = b.dataset.gt; renderGameGrid(); $('search').oninput({ target:$('search') }); });
+$('pardon-btn').style.display = isOwner() ? '' : 'none';
+$('pardon-btn').onclick = () => openPardonPanel({ token:TOKEN, apiUrl:API_URL });
 $('m-close').onclick = () => $('info-modal').classList.add('hidden');
 $('m-del').onclick = async () => {
   const g = selectedGame; if (!canDeleteGame(g) || !confirm('Delete "' + g.title + '" for everyone? This cannot be undone.')) return;

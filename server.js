@@ -198,10 +198,25 @@ http.createServer(async (req, res) => {
         return send(res, 200, { ok:true, banned:false });
       }
 
-      if (r.startsWith('/api/owner-') && r !== '/api/owner-check' && r !== '/api/owner-token') {
+      if (r === '/api/owner-login' && m === 'POST') {   // lets an owner sign in from the ban screen (a banned browser profile cannot use the normal login)
+        if (limited(ip)) return send(res, 429, { error:'Too many attempts. Wait a minute.' });
+        const b = await body(req, 4096), a = db.accounts[names.get(String(b.name || '').trim().toLowerCase())];
+        const ok = a && crypto.timingSafeEqual(Buffer.from(hash(String(b.password || ''), a.salt), 'hex'), Buffer.from(a.hash, 'hex'));
+        if (!ok || !db.owners.includes(a.id)) return send(res, 403, { error:'Owner login failed.' });
+        return send(res, 200, { ok:true, id:a.id, name:a.name, token:sign({ id:a.id, exp:Date.now() + 2 * 36e5 }) });
+      }
+
+      if (r.startsWith('/api/owner-') && r !== '/api/owner-check' && r !== '/api/owner-token' && r !== '/api/owner-login') {
         const oa = authed(req);
         if (!oa || !db.owners.includes(oa.id)) return send(res, 403, { error:'Owner permission required.' });
         if (r === '/api/owner-bans' && m === 'GET') return send(res, 200, { ok:true, bans:Object.values(db.accounts).filter(x => x.banCount).map(x => ({ id:x.id, name:x.name, n:x.banCount, until:x.banUntil || 0 })) });
+        if (r === '/api/owner-search' && m === 'GET') {   // q = part of a username; empty q = recently banned accounts
+          const q = String(url.searchParams.get('q') || '').trim().toLowerCase(), now = Date.now();
+          const row = x => ({ id:x.id, name:x.name, banned:!!(x.banUntil && x.banUntil > now), until:x.banUntil || 0, n:x.banCount || 0, at:x.bannedAt || 0 });
+          const all = Object.values(db.accounts);
+          const list = q ? all.filter(x => x.name.toLowerCase().includes(q) || x.id.includes(q)).slice(0, 40) : all.filter(x => x.banCount).sort((x, y) => (y.bannedAt || y.banUntil || 0) - (x.bannedAt || x.banUntil || 0)).slice(0, 30);
+          return send(res, 200, { ok:true, recent:!q, accounts:list.map(row) });
+        }
         const b = await body(req, 4096);
         if (r === '/api/owner-pardon' && m === 'POST') {
           const a = db.accounts[String(b.id || '')]; if (!a) return send(res, 404, { error:'Account not found.' });
@@ -213,7 +228,7 @@ http.createServer(async (req, res) => {
           const t = verify(b.tok), a = t && t.t === 'id' && t.pid === String(b.pid || '') && db.accounts[t.id];
           if (!a) return send(res, 404, { error:'That player has no verified account (guest, or already left).' });
           if (db.owners.includes(a.id)) return send(res, 400, { error:'Owners cannot be banned.' });
-          a.banCount = (a.banCount || 0) + 1; a.banUntil = Date.now() + 864e5 * Math.pow(2, Math.min(a.banCount, 30) - 1); a.banReason = 'BlockyVerse rules';   // 1, 2, 4, 8, 16 ... days
+          a.banCount = (a.banCount || 0) + 1; a.banUntil = Date.now() + 864e5 * Math.pow(2, Math.min(a.banCount, 30) - 1); a.banReason = 'BlockyVerse rules'; a.bannedAt = Date.now();   // 1, 2, 4, 8, 16 ... days
           (a.installIds || []).forEach(x => { db.bannedInstalls[x] = a.banUntil; });
           persist(); console.log('ban', a.id, a.name, 'offense', a.banCount);
           return send(res, 200, { ok:true, id:a.id, name:a.name, n:a.banCount, until:a.banUntil });
