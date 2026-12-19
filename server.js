@@ -39,6 +39,28 @@ db.owners = [];   // owners come only from OWNER_ID / OWNER_IDS, so a replaced I
   if (!db.owners.includes(id)) db.owners.push(id);
 });
 
+// ---- Published games: shared by everyone, kept in DATA/games.json ----
+const gamesDb = readJSON('games.json', {});
+const saveGames = () => writeJSON('games.json', gamesDb);
+const scrub = (v, d) => {
+  if (d > 8) return null;
+  if (typeof v === 'string') return v.replace(/[<>]/g, '').slice(0, 300000);
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  if (typeof v === 'boolean' || v === null) return v;
+  if (Array.isArray(v)) return v.slice(0, 5000).map(x => scrub(x, d + 1));
+  if (typeof v === 'object') { const o = {}; Object.keys(v).slice(0, 200).forEach(k => { if (/^[\w-]{1,40}$/.test(k) && k !== '__proto__') o[k] = scrub(v[k], d + 1); }); return o; }
+  return null;
+};
+const cleanGame = (g, owner) => {
+  const o = scrub(g, 0); if (!o || typeof o.id !== 'string' || !/^[\w-]{3,40}$/.test(o.id)) return null;
+  o.title = String(o.title || '').trim().slice(0, 24); if (o.title.length < 3) return null;
+  o.desc = String(o.desc || '').slice(0, 300); o.icon = String(o.icon || '🧱').slice(0, 4);
+  if (!/^linear-gradient\(135deg,#[0-9a-fA-F]{3,8}(,\s*#[0-9a-fA-F]{3,8}){1,3}\)$/.test(String(o.bg || '').replace(/\s+/g, ''))) o.bg = 'linear-gradient(135deg,#7c3aed,#22d3ee)';
+  o.cur = ['Stars', 'Cash', 'Gems'].includes(o.cur) ? o.cur : 'Stars';
+  o.custom = true; o.ownerId = owner.id; o.ownerName = owner.name; delete o.test;
+  return o;
+};
+
 const persist = () => {
   db.usedIds = [...used];
   writeJSON('accounts.json', db);
@@ -299,6 +321,8 @@ http.createServer(async (req, res) => {
         });
       }
 
+      if (r === '/api/games' && m === 'GET') return send(res, 200, { games:Object.values(gamesDb) });
+
       const a = authed(req);
 
       if (!a) return send(res, 401, { error:'Please log in again.' });
@@ -336,6 +360,21 @@ http.createServer(async (req, res) => {
         persist();
 
         return send(res, 200, pub(a));
+      }
+
+      if (r === '/api/games' && m === 'PUT') {
+        const g = cleanGame((await body(req, 2e6)).game, a); if (!g) return send(res, 400, { error:'Invalid game.' });
+        const cur = gamesDb[g.id]; if (cur && cur.ownerId !== a.id && !db.owners.includes(a.id)) return send(res, 403, { error:'That game belongs to someone else.' });
+        if (cur) { g.ownerId = cur.ownerId; g.ownerName = cur.ownerName; }
+        if (!cur && Object.values(gamesDb).filter(x => x.ownerId === a.id).length >= 50) return send(res, 400, { error:'You can publish up to 50 games.' });
+        gamesDb[g.id] = g; saveGames(); return send(res, 200, { ok:true, game:g });
+      }
+
+      if (r === '/api/games-delete' && m === 'POST') {
+        const id = String((await body(req, 1024)).id || ''), cur = gamesDb[id];
+        if (!cur) return send(res, 200, { ok:true });
+        if (cur.ownerId !== a.id && !db.owners.includes(a.id)) return send(res, 403, { error:'Only the game owner or the site owner can delete this.' });
+        delete gamesDb[id]; saveGames(); return send(res, 200, { ok:true });
       }
 
       if (r === '/api/save' && m === 'PUT') {
