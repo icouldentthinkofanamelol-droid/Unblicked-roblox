@@ -1,7 +1,7 @@
 // BlockyVerse account server: no dependencies, just Node 16+.
 // Run: node server.js
 // PORT (set by Railway; defaults to 3000 for local use only)
-// Owner is decided by account ID, not a password: 4923515948 is always an owner.
+// Owner is decided by account ID, not a password: 7983600987 is always an owner.
 // DATA_DIR=/data (optional: path of a persistent volume)
 // OWNER_IDS=1234567890,... (optional extra owner IDs)
 
