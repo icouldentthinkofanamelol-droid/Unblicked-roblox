@@ -1303,7 +1303,7 @@ const angDiff = (a, b) => { let d = (b - a + Math.PI) % (Math.PI*2); if (d < 0) 
 // ---- Multiplayer: Roblox-style servers over PeerJS ----
 // Play on a game -> you are placed in a public server for that game (existing servers with space are joined first, otherwise you start one).
 // Private servers use a 6-digit code. Needs the free PeerJS cloud broker, or set PEER_OPTS to your own PeerServer if that is blocked on your network.
-const PEER_OPTS = { config:{ iceServers:[ { urls:'stun:stun.l.google.com:19302' }, { urls:'stun:global.stun.twilio.com:3478' }, { urls:['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username:'openrelayproject', credential:'openrelayproject' } ] } };            // e.g. { host:'peer.yoursite.com', port:443, secure:true, path:'/' }
+const PEER_OPTS = { config:{ iceServers:[ { urls:'stun:stun.l.google.com:19302' }, { urls:'stun:global.stun.twilio.com:3478' } ] } };   // TURN relay servers are added from /api/ice at startup
 const NS = 'bvx9k2', MAX_PLAYERS = 12;
 let introPeer = null, pendingIntro = null;
 const net = { kind:null, game:null, slot:0, code:null, introId:null, host:null, token:0 };
@@ -1314,7 +1314,8 @@ const isSelfBanned = () => !isOwner() && !!ACCT && wbLeft(ACCT.id) > 0;
 const isHost = () => !peer || !net.kind || net.host === peer.id;
 const popts = () => Object.assign({ debug:0 }, PEER_OPTS);
 const netStatus = t => { const e = $('net-status'); if (e) e.textContent = t; };
-function initPeer() {
+async function initPeer() {
+  try { const ice = await api('/api/ice'); if (ice.ok && Array.isArray(ice.iceServers) && ice.iceServers.length) PEER_OPTS.config.iceServers = PEER_OPTS.config.iceServers.concat(ice.iceServers); } catch (_) {}
   if (typeof Peer === 'undefined') { netStatus('Offline (multiplayer unavailable)'); return; }
   try {
     peer = new Peer(popts());
