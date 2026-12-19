@@ -296,6 +296,7 @@ select,textarea{background:#393b3d;border:0;color:#fff;border-radius:8px;padding
       <h2 id="m-title" style="font-size:26px"></h2>
       <div id="m-desc" style="font-size:14px;color:var(--mut);margin:8px 0 16px;line-height:1.45"></div>
       <button id="m-play" class="btn btn-green">▶ Play</button>
+      <button id="m-del" class="btn btn-red" style="width:100%;margin-top:10px;display:none">🗑 Delete this game</button>
       <button id="m-close" class="btn" style="width:100%;margin-top:10px">Back</button>
     </div>
   </div>
@@ -578,6 +579,22 @@ function _legacyRenderQuests() {
 
 let selectedGame = null;
 let gameTab = 'official';
+const canDeleteGame = g => !!(g && g.custom && !g.test && (!g.ownerId ? true : (isOwner() || (ACCT && ACCT.id === g.ownerId))));
+async function syncGames() {   // published games live on the server so everyone sees everyone's games
+  const r = await api('/api/games'); if (!r.ok || !Array.isArray(r.games)) return;
+  const ids = new Set(r.games.map(g => g.id));
+  for (let i = GAMES.length - 1; i >= 0; i--) if (GAMES[i].custom && GAMES[i].ownerId && !ids.has(GAMES[i].id)) GAMES.splice(i, 1);
+  r.games.forEach(g => { const i = GAMES.findIndex(x => x.id === g.id); if (i >= 0) GAMES[i] = g; else GAMES.push(g); });
+  state.customGames = (state.customGames || []).filter(g => !g.ownerId || ids.has(g.id));
+  if (ACCT && TOKEN) for (const g of (state.customGames || []).filter(x => !x.ownerId && !ids.has(x.id))) { const u = await api('/api/games', { method:'PUT', body:JSON.stringify({ game:g }) }); if (u.ok && u.game) { Object.assign(g, u.game); const i = GAMES.findIndex(x => x.id === g.id); if (i >= 0) GAMES[i] = g; } }
+  renderGameGrid();
+}
+async function publishGame(g) {   // returns an error text, or '' when it is saved for everyone
+  if (!ACCT || !TOKEN) return 'Log in to publish for everyone. It is saved on this device only for now.';
+  const u = await api('/api/games', { method:'PUT', body:JSON.stringify({ game:g }) });
+  if (!u.ok) return u.error || 'Could not publish.';
+  Object.assign(g, u.game); return '';
+}
 function renderGameGrid() { $('game-grid').innerHTML = '';
   document.querySelectorAll('#game-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.gt === gameTab));
   const list = GAMES.filter(g => gameTab === 'user' ? !!g.custom : !g.custom);
@@ -589,13 +606,21 @@ function renderGameGrid() { $('game-grid').innerHTML = '';
     selectedGame = g;
     $('m-thumb').style.background = g.bg; $('m-thumb').textContent = g.icon;
     $('m-title').textContent = g.title; $('m-desc').textContent = g.desc;
+    $('m-del').style.display = canDeleteGame(g) ? '' : 'none';
     $('info-modal').classList.remove('hidden');
   };
   $('game-grid').appendChild(el);
 }); }
-renderGameGrid();
+renderGameGrid(); syncGames();
 document.querySelectorAll('#game-tabs .tab-btn').forEach(b => b.onclick = () => { gameTab = b.dataset.gt; renderGameGrid(); $('search').oninput({ target:$('search') }); });
 $('m-close').onclick = () => $('info-modal').classList.add('hidden');
+$('m-del').onclick = async () => {
+  const g = selectedGame; if (!canDeleteGame(g) || !confirm('Delete "' + g.title + '" for everyone? This cannot be undone.')) return;
+  if (g.ownerId) { const r = await api('/api/games-delete', { method:'POST', body:JSON.stringify({ id:g.id }) }); if (!r.ok) { alert(r.error || 'Could not delete.'); return; } }
+  const i = GAMES.findIndex(x => x.id === g.id); if (i >= 0) GAMES.splice(i, 1);
+  state.customGames = (state.customGames || []).filter(x => x.id !== g.id); saveState();
+  $('info-modal').classList.add('hidden'); renderGameGrid();
+};
 $('m-play').onclick = () => { $('info-modal').classList.add('hidden'); startGame(selectedGame.id); };
 
 // ---- Avatar builder ----
@@ -1860,7 +1885,8 @@ function gameUI(el) {
   $('cg-pub').onclick = () => {
     const n = $('cg-name').value.trim().slice(0, 24); if (n.length < 3) { msgBox('Give your game a title (3+ characters).'); return; }
     const g = { id:'cg_' + Date.now().toString(36), custom:true, title:n, theme:$('cg-theme').value, mat:$('cg-mat').value, count:Math.max(4, Math.min(15, +$('cg-count').value || 8)), gap:+$('cg-gap').value, cur:'Stars', icon:'🧱', bg:'linear-gradient(135deg,#7c3aed,#22d3ee)', desc:'Community obby by ' + state.name + '. Reach the golden pad to win 5 Stars.' };
-    state.customGames.push(g); GAMES.push(g); renderGameGrid(); saveState(); msgBox('Published "' + n + '". It is now on the Games page.');
+    state.customGames.push(g); GAMES.push(g); renderGameGrid(); saveState();
+    publishGame(g).then(e => { renderGameGrid(); saveState(); msgBox(e ? 'Saved "' + n + '". ' + e : 'Published "' + n + '". Everyone can see it on the Games page (User Made tab).'); });
   };
 }
 // ----- images -----
@@ -2440,7 +2466,8 @@ function stGameObj(id, title) { const P = ST.project; return { id, custom:true, 
 function stPublish() {
   const P = ST.project; if (P.name.trim().length < 3) { stMsg('Give your game a title first (Game Settings).'); return; } if (!P.parts.some(p => p.beh === 'spawn')) { stMsg('Tip: add a Spawn Pad so players know where to start.'); }
   const g = stGameObj(P.id, P.name); state.customGames = state.customGames.filter(x => x.id !== g.id); state.customGames.push(g); const i = GAMES.findIndex(x => x.id === g.id); if (i >= 0) GAMES[i] = g; else GAMES.push(g);
-  renderGameGrid(); stSave(true); stMsg('Published! Find it on the Games page.');
+  renderGameGrid(); stSave(true); stMsg('Publishing...');
+  publishGame(g).then(e => { renderGameGrid(); stSave(true); stMsg(e ? 'Saved. ' + e : 'Published! Everyone can find it on the Games page (User Made tab).'); });
 }
 function stPlay() { stSave(true); const g = stGameObj('test_' + ST.project.id, ST.project.name + ' (Test)'); g.test = true; ST.testId = g.id; GAMES.push(g); startGame(g.id, { fromStudio:true, noNet:true }); }
 function stAfterPlay() { const i = GAMES.findIndex(x => x.id === ST.testId); if (i >= 0) GAMES.splice(i, 1); $('studio').classList.remove('hidden'); ST.open = true; ST.last = 0; }
