@@ -28,6 +28,7 @@ if (!db.bannedInstalls) db.bannedInstalls = {};
 const used = new Set(db.usedIds);
 const names = new Map(Object.values(db.accounts).map(a => [a.name.toLowerCase(), a.id]));
 
+db.owners = [];   // owners come only from OWNER_ID / OWNER_IDS, so a replaced ID loses owner status
 [OWNER_ID].concat((process.env.OWNER_IDS || '').split(',')).map(s => s.trim()).filter(id => /^\d{10}$/.test(id)).forEach(id => {
   if (!db.owners.includes(id)) db.owners.push(id);
 });
