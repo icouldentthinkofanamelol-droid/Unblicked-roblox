@@ -1,62 +1,90 @@
-// Owner-only pardon panel, shared by the home screen and the ban screen.
-// Access is decided by the server: every call needs an owner account's token, so nothing here can be unlocked from the browser.
-window.openPardonPanel = function (opts) {
-  opts = opts || {};
-  var token = opts.token || '', base = opts.apiUrl || '';
-  var old = document.getElementById('pd-overlay'); if (old) old.remove();
-  var ov = document.createElement('div'); ov.id = 'pd-overlay';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:grid;place-items:center;font:14px system-ui,Segoe UI,sans-serif;color:#f5f5f5';
-  var box = document.createElement('div');
-  box.style.cssText = 'width:min(560px,94vw);max-height:86vh;overflow:auto;background:#2b2d2f;border-radius:14px;padding:18px';
-  ov.appendChild(box); document.body.appendChild(ov);
-  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var btn = 'border:0;border-radius:8px;padding:8px 14px;background:#335fff;color:#fff;font-weight:700;cursor:pointer';
-  var inp = 'width:100%;padding:10px;border-radius:8px;border:2px solid #444;background:#1f2123;color:#fff;margin:6px 0;box-sizing:border-box';
-  function call(path, o) {
-    o = o || {}; o.headers = Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, o.headers || {});
-    return fetch(base + path, o).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; return j; }); });
+// Owner pardon panel. openPardonPanel({ token, apiUrl }) from the home screen (already logged in as owner),
+// openPardonPanel({}) from the ban screen (asks for the owner's username + password first).
+(function () {
+  var CSS = '#bv-pardon{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.65);display:grid;place-items:center;font:15px system-ui,Segoe UI,sans-serif;color:#f5f5f5}' +
+    '#bv-pardon .pbox{width:min(520px,94vw);max-height:86vh;overflow:auto;background:#2b2d2f;border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.5)}' +
+    '#bv-pardon h2{margin:0 0 6px;font-size:20px}#bv-pardon p{color:#c4c7ca;margin:4px 0 10px;font-size:13px;line-height:1.4}' +
+    '#bv-pardon input{width:100%;box-sizing:border-box;background:#3a3c3f;border:0;border-radius:8px;padding:10px 12px;color:#fff;font:inherit;margin:4px 0}' +
+    '#bv-pardon button{border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:700;color:#fff;background:#335fff;cursor:pointer}' +
+    '#bv-pardon button.red{background:#d63a3a}#bv-pardon button.grey{background:#45484b}#bv-pardon button:disabled{opacity:.5;cursor:wait}' +
+    '#bv-pardon .row{display:flex;align-items:center;gap:10px;background:#34363a;border-radius:10px;padding:10px 12px;margin:6px 0}' +
+    '#bv-pardon .row .nm{flex:1;min-width:0}#bv-pardon .row b{display:block;overflow:hidden;text-overflow:ellipsis}' +
+    '#bv-pardon .row small{color:#9aa0a6}#bv-pardon .err{color:#ff8a80;font-size:13px;min-height:18px;margin-top:6px}#bv-pardon .ok{color:#4ade80}';
+  function el(tag, props, kids) {
+    var e = document.createElement(tag); Object.keys(props || {}).forEach(function (k) { if (k === 'text') e.textContent = props[k]; else if (k === 'class') e.className = props[k]; else e[k] = props[k]; });
+    (kids || []).forEach(function (c) { e.appendChild(c); }); return e;
   }
   function fmt(ms) { var d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.ceil(ms % 36e5 / 6e4); return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + (d ? '' : m + 'm'); }
-  function close() { ov.remove(); }
 
-  function loginView(msg) {
-    box.innerHTML = '<h2 style="margin:0 0 8px">Owner login</h2><p style="color:#c4c7ca;margin:0 0 8px">Sign in with an owner account to pardon players.</p>' +
-      '<input id="pd-u" placeholder="Username" style="' + inp + '"><input id="pd-p" type="password" placeholder="Password" style="' + inp + '">' +
-      '<div id="pd-m" style="color:#ff7b72;min-height:20px">' + esc(msg || '') + '</div>' +
-      '<button id="pd-go" style="' + btn + '">Log in</button> <button id="pd-x" style="' + btn + ';background:#444">Close</button>';
-    box.querySelector('#pd-x').onclick = close;
-    box.querySelector('#pd-go').onclick = function () {
-      fetch(base + '/api/owner-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: box.querySelector('#pd-u').value, password: box.querySelector('#pd-p').value }) })
-        .then(function (r) { return r.json(); }).then(function (j) { if (j && j.token) { token = j.token; panelView(); } else loginView((j && j.error) || 'Owner login failed.'); })
-        .catch(function () { loginView('Could not reach the server.'); });
-    };
-  }
+  window.openPardonPanel = function (opts) {
+    opts = opts || {};
+    var API = opts.apiUrl || '', token = opts.token || '';
+    var old = document.getElementById('bv-pardon'); if (old) old.remove();
+    if (!document.getElementById('bv-pardon-css')) { var st = el('style', { id: 'bv-pardon-css' }); st.textContent = CSS; document.head.appendChild(st); }
+    var root = el('div', { id: 'bv-pardon' }), box = el('div', { class: 'pbox' }); root.appendChild(box); document.body.appendChild(root);
+    function close() { root.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    root.addEventListener('mousedown', function (e) { if (e.target === root) close(); });
 
-  function panelView() {
-    box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Pardon accounts</h2><button id="pd-x" style="' + btn + ';background:#444">Close</button></div>' +
-      '<input id="pd-q" placeholder="Search usernames" style="' + inp + '"><div id="pd-h" style="color:#c4c7ca;margin:4px 0 8px"></div><div id="pd-list"></div>';
-    box.querySelector('#pd-x').onclick = close;
-    var q = box.querySelector('#pd-q'), list = box.querySelector('#pd-list'), head = box.querySelector('#pd-h'), t = null;
-    function load() {
-      call('/api/owner-search?q=' + encodeURIComponent(q.value.trim())).then(function (j) {
-        if (j.status === 401 || j.status === 403) { token = ''; loginView('Please log in as an owner.'); return; }
-        var a = j.accounts || []; head.textContent = j.recent ? 'Recently banned' : 'Search results';
-        if (!a.length) { list.innerHTML = '<p style="color:#c4c7ca">' + (j.recent ? 'No one has been banned yet.' : 'No accounts match.') + '</p>'; return; }
-        list.innerHTML = a.map(function (x) {
-          var b = x.banned;   // greyed out unless the account is actively banned
-          return '<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;margin:6px 0;border-radius:10px;background:#1f2123;' + (b ? '' : 'opacity:.4;filter:grayscale(1)') + '">' +
-            '<div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b> <span style="color:#9aa0a6">#' + esc(x.id) + '</span><div style="font-size:12px;color:#c4c7ca">' +
-            (b ? 'Banned, ' + fmt(x.until - Date.now()) + ' left (offense ' + x.n + ')' : (x.n ? 'Not banned now (past offenses: ' + x.n + ')' : 'Not banned')) + '</div></div>' +
-            '<button data-id="' + esc(x.id) + '" ' + (b ? '' : 'disabled') + ' style="' + btn + (b ? '' : ';background:#555;cursor:not-allowed') + '">Pardon</button></div>';
-        }).join('');
-        list.querySelectorAll('button[data-id]:not([disabled])').forEach(function (bt) {
-          bt.onclick = function () { bt.disabled = true; call('/api/owner-pardon', { method: 'POST', body: JSON.stringify({ id: bt.dataset.id }) }).then(function (r) { if (r.ok) load(); else { bt.disabled = false; alert(r.error || 'Could not pardon.'); } }); };
-        });
-      }).catch(function () { head.textContent = 'Could not reach the server.'; });
+    // fetch that always explains what went wrong instead of a vague "cannot connect"
+    function call(path, method, body) {
+      return fetch(API + path, { method: method || 'GET', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (_) { j = { error: 'The server sent an unexpected reply (' + r.status + '). Is the server updated?' }; } j._status = r.status; return j; }); })
+        .catch(function () { return { error: 'Could not reach the server. Check your connection, or that the server is running.', _status: 0 }; });
     }
-    q.oninput = function () { clearTimeout(t); t = setTimeout(load, 250); };
-    load();
-  }
 
-  if (token) panelView(); else loginView();
-};
+    function loginView(msg) {
+      box.innerHTML = '';
+      var u = el('input', { placeholder: 'Owner username', autocomplete: 'username' }), p = el('input', { placeholder: 'Password', type: 'password', autocomplete: 'current-password' });
+      var err = el('div', { class: 'err', text: msg || '' }), go = el('button', { text: 'Sign in as owner' });
+      function submit() {
+        go.disabled = true; err.textContent = '';
+        call('/api/owner-login', 'POST', { name: u.value, password: p.value }).then(function (j) {
+          go.disabled = false;
+          if (j.ok && j.token) { token = j.token; listView(); } else err.textContent = j.error || 'Owner login failed.';
+        });
+      }
+      go.onclick = submit; p.onkeydown = function (e) { if (e.key === 'Enter') submit(); };
+      box.appendChild(el('h2', { text: 'Owner sign in' })); box.appendChild(el('p', { text: 'Only owner accounts can pardon bans. This sign-in lasts 2 hours.' }));
+      box.appendChild(u); box.appendChild(p); box.appendChild(err);
+      box.appendChild(el('div', { style: 'display:flex;gap:8px;margin-top:8px' }, [go, el('button', { class: 'grey', text: 'Close', onclick: close })]));
+      u.focus();
+    }
+
+    function listView() {
+      box.innerHTML = '';
+      var q = el('input', { placeholder: 'Search a username or ID (empty = recently banned)' }), out = el('div'), err = el('div', { class: 'err' }), timer = null;
+      box.appendChild(el('h2', { text: 'Pardon accounts' })); box.appendChild(el('p', { text: 'Pardoning ends the ban right away. The offense count stays, so a later ban still doubles.' }));
+      box.appendChild(q); box.appendChild(err); box.appendChild(out);
+      box.appendChild(el('div', { style: 'margin-top:10px' }, [el('button', { class: 'grey', text: 'Close', onclick: close })]));
+
+      function load(note) {
+        err.textContent = note || ''; err.className = note ? 'err ok' : 'err';
+        call('/api/owner-search?q=' + encodeURIComponent(q.value.trim()), 'GET').then(function (j) {
+          if (j._status === 401 || (j._status === 403 && !j.ok)) { token = ''; loginView(j._status === 403 ? 'This account is not an owner. Sign in with an owner account.' : 'Please sign in again.'); return; }
+          if (!j.ok) { err.textContent = j.error || 'Search failed.'; return; }
+          out.innerHTML = '';
+          if (!j.accounts.length) { out.appendChild(el('p', { text: j.recent ? 'Nobody has been banned yet.' : 'No account matches that.' })); return; }
+          j.accounts.forEach(function (a) {
+            var left = a.until - Date.now(), banned = a.banned && left > 0;
+            var info = el('div', { class: 'nm' }, [el('b', { text: a.name }), el('small', { text: 'ID ' + a.id + ' · ' + (banned ? 'banned, ' + fmt(left) + ' left' : 'not banned') + (a.n ? ' · offense ' + a.n : '') })]);
+            var btn = el('button', { class: 'red', text: 'Pardon' }); if (!banned) { btn.disabled = true; btn.style.cursor = 'default'; btn.textContent = 'Clear'; }
+            btn.onclick = function () {
+              btn.disabled = true;
+              call('/api/owner-pardon', 'POST', { id: a.id }).then(function (r) {
+                if (r.ok) load('Pardoned ' + a.name + '.');
+                else { btn.disabled = false; err.className = 'err'; err.textContent = r.error || 'Pardon failed.'; }
+              });
+            };
+            out.appendChild(el('div', { class: 'row' }, [info, btn]));
+          });
+        });
+      }
+      q.oninput = function () { clearTimeout(timer); timer = setTimeout(load, 250); };
+      load();
+    }
+
+    if (token) listView(); else loginView();
+  };
+})();
