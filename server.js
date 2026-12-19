@@ -1,14 +1,13 @@
 // BlockyVerse account server: no dependencies, just Node 16+.
 // Run: node server.js
 // PORT (set by Railway; defaults to 3000 for local use only)
-// OWNER_PASSWORD=your-secret-password (required to create the owner1234 account; no default)
+// Owner is decided by account ID, not a password: 4794995913 is always an owner.
 // DATA_DIR=/data (optional: path of a persistent volume)
-// OWNER_IDS=1234567890,...
+// OWNER_IDS=1234567890,... (optional extra owner IDs)
 
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const PORT = +process.env.PORT || 3000, DIR = __dirname, DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
-const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
-if (!OWNER_PASSWORD) console.warn('OWNER_PASSWORD is not set: the reserved owner1234 account cannot be created.');
+const OWNER_ID = '4794995913';
 
 fs.mkdirSync(SAVES, { recursive:true });
 
@@ -29,7 +28,7 @@ if (!db.bannedInstalls) db.bannedInstalls = {};
 const used = new Set(db.usedIds);
 const names = new Map(Object.values(db.accounts).map(a => [a.name.toLowerCase(), a.id]));
 
-(process.env.OWNER_IDS || '').split(',').map(s => s.trim()).filter(id => /^\d{10}$/.test(id)).forEach(id => {
+[OWNER_ID].concat((process.env.OWNER_IDS || '').split(',')).map(s => s.trim()).filter(id => /^\d{10}$/.test(id)).forEach(id => {
   if (!db.owners.includes(id)) db.owners.push(id);
 });
 
@@ -216,7 +215,7 @@ http.createServer(async (req, res) => {
 
           const isOwnerName = name.toLowerCase() === 'owner1234';
 
-          if (isOwnerName && (!OWNER_PASSWORD || pw !== OWNER_PASSWORD)) {
+          if (isOwnerName) {
             return send(res, 400, { error:'That username is reserved.' });
           }
 
@@ -236,8 +235,6 @@ http.createServer(async (req, res) => {
           };
 
           names.set(name.toLowerCase(), id);
-
-          if (isOwnerName && !db.owners.includes(id)) db.owners.push(id);
 
           persist();
 
@@ -374,5 +371,5 @@ http.createServer(async (req, res) => {
   });
 }).listen(PORT, '0.0.0.0', () => {
   console.log('BlockyVerse listening on 0.0.0.0:' + PORT);
-  console.log('Owner account IDs: ' + (db.owners.join(', ') || '(none yet: sign up as owner1234 with OWNER_PASSWORD to create one)'));
-});
+  console.log('Owner account IDs: ' + (db.owners.join(', ') || '(none)'));
+});
