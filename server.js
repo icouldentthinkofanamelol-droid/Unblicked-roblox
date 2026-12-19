@@ -322,6 +322,11 @@ http.createServer(async (req, res) => {
       }
 
       if (r === '/api/ice' && m === 'GET') {   // TURN relay credentials (Metered.ca) so private servers work across strict networks
+        const tu = process.env.METERED_USERNAME, tp = process.env.METERED_PASSWORD;
+        if (tu && tp) return send(res, 200, { iceServers:[
+          { urls:'stun:stun.relay.metered.ca:80' },
+          { urls:['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username:tu, credential:tp }
+        ] });
         const dom = process.env.METERED_DOMAIN, key = process.env.METERED_API_KEY;
         if (!dom || !key || !/^[\w.-]+$/.test(dom)) return send(res, 200, { iceServers:[] });
         try {
