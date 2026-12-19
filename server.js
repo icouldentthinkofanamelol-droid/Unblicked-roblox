@@ -12,7 +12,7 @@ const VOL = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
 const DATA = VOL ? path.resolve(VOL) : path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
 const HOSTED = !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID || process.env.RENDER || process.env.FLY_APP_NAME || process.env.DYNO);
 const PERSISTENT = !!VOL || !HOSTED;
-const OWNER_ID = '4923515948';
+const OWNER_ID = '2595273487';
 
 fs.mkdirSync(SAVES, { recursive:true });
 
