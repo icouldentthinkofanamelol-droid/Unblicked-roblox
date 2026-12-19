@@ -1316,7 +1316,7 @@ function hostIntro(id) {
   return new Promise(res => {
     let p, opened = false; try { p = new Peer(id, popts()); } catch (_) { res(false); return; }
     const to = setTimeout(() => { try { p.destroy(); } catch (_) {} res(false); }, 7000);
-    p.on('open', () => { opened = true; clearTimeout(to); introPeer = p; p.on('connection', onIntroConn); p.on('disconnected', () => { try { p.reconnect(); } catch (_) {} }); res(true); });
+    p.on('open', () => { opened = true; clearTimeout(to); introPeer = p; p.on('connection', onIntroConn); const keep = () => { if (p.destroyed || introPeer !== p) return; if (p.disconnected) { try { p.reconnect(); } catch (_) {} } setTimeout(keep, 4000); }; p.on('disconnected', () => setTimeout(keep, 500)); p.on('close', () => { if (introPeer === p) introPeer = null; if (net.kind && net.introId === id && net.host === peer.id) takeoverIntro(id, 0); }); res(true); });
     p.on('error', () => { if (!opened) { clearTimeout(to); try { p.destroy(); } catch (_) {} res(false); } });
   });
 }
@@ -1372,7 +1372,9 @@ async function joinPrivate(code) {
   if (!peer || !peer.id) { setJoinMsg('Multiplayer is offline.'); return; }
   if (net.kind === 'private' && net.code === code) { setJoinMsg('You are already in that server.'); return; }
   leaveRoom(); const tok = ++net.token; setJoinMsg('Joining...', true);
-  const r = await askIntro(NS + '-prv-' + code); if (tok !== net.token) return;
+  if (peer.disconnected) { try { peer.reconnect(); } catch (_) {} await new Promise(r => setTimeout(r, 1500)); }
+  let r = 'free';
+  for (let i = 0; i < 3; i++) { r = await askIntro(NS + '-prv-' + code, 6000); if (tok !== net.token) return; if (r !== 'free' && r !== 'timeout') break; await new Promise(x => setTimeout(x, 1200)); if (tok !== net.token) return; }
   if (r === 'free' || r === 'timeout') { setJoinMsg('No server found with that code.'); return; }
   if (r.full) { setJoinMsg('That server is full.'); return; }
   applyIntro(r); net.kind = 'private'; net.code = code; net.introId = NS + '-prv-' + code; net.game = r.game; $('my-peer-id').value = code; setJoinMsg('Joined!', true); updateSrv(); refreshFriendsUI();
@@ -1400,6 +1402,7 @@ function electHost() {
   const ids = [peer.id].concat([...connections.keys()]).sort(); net.host = ids[0];
   if (net.host === peer.id) { connections.forEach(c => { if (c.open) c.send({ type:'newhost', id:peer.id }); }); if (net.introId && !introPeer) takeoverIntro(net.introId, 0); }
 }
+setInterval(() => { try { if (net.kind && peer && net.host === peer.id && net.introId && !introPeer) takeoverIntro(net.introId, 0); if (peer && peer.disconnected && !peer.destroyed) peer.reconnect(); } catch (_) {} }, 15000);
 function takeoverIntro(id, n) { if (!net.kind || net.introId !== id || introPeer) return; hostIntro(id).then(ok => { if (!ok && n < 12 && net.kind && net.introId === id) setTimeout(() => takeoverIntro(id, n + 1), 2500); }); }
 function broadcastState() { const p = myPayload(); connections.forEach(c => { if (c.open) c.send(p); }); }
 function handlePeerData(id, d) {
