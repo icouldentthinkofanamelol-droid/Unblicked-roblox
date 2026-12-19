@@ -321,6 +321,16 @@ http.createServer(async (req, res) => {
         });
       }
 
+      if (r === '/api/ice' && m === 'GET') {   // TURN relay credentials (Metered.ca) so private servers work across strict networks
+        const dom = process.env.METERED_DOMAIN, key = process.env.METERED_API_KEY;
+        if (!dom || !key || !/^[\w.-]+$/.test(dom)) return send(res, 200, { iceServers:[] });
+        try {
+          const rr = await fetch('https://' + dom + '/api/v1/turn/credentials?apiKey=' + encodeURIComponent(key));
+          const list = await rr.json();
+          return send(res, 200, { iceServers:Array.isArray(list) ? list : [] });
+        } catch (_) { return send(res, 200, { iceServers:[] }); }
+      }
+
       if (r === '/api/games' && m === 'GET') return send(res, 200, { games:Object.values(gamesDb) });
 
       const a = authed(req);
