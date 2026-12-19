@@ -228,6 +228,7 @@ select,textarea{background:#393b3d;border:0;color:#fff;border-radius:8px;padding
   <div class="layout">
     <div class="card">
       <div class="greet"><div class="av-dot">🙂</div><div><div class="gh">Hello, <span id="greet-name"></span>!</div><div class="gs">Recommended for you</div></div></div>
+      <div class="nav-tabs" id="game-tabs" style="margin:10px 0"><button class="tab-btn active" data-gt="official">Official</button><button class="tab-btn" data-gt="user">User Made</button></div>
       <div class="games" id="game-grid"></div>
     </div>
     <div class="card">
@@ -576,7 +577,12 @@ function _legacyRenderQuests() {
 }
 
 let selectedGame = null;
-function renderGameGrid() { $('game-grid').innerHTML = ''; GAMES.forEach(g => {
+let gameTab = 'official';
+function renderGameGrid() { $('game-grid').innerHTML = '';
+  document.querySelectorAll('#game-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.gt === gameTab));
+  const list = GAMES.filter(g => gameTab === 'user' ? !!g.custom : !g.custom);
+  if (!list.length) { $('game-grid').innerHTML = '<p style="grid-column:1/-1;color:var(--mut);font-size:14px">No user made games yet. Build one in Create or Studio and publish it, and it shows up here.</p>'; return; }
+  list.forEach(g => {
   const el = document.createElement('div'); el.className = 'gcard';
   el.innerHTML = '<div class="thumb" style="background:' + g.bg + '">' + g.icon + '</div><div class="ginfo"><div class="gtitle">' + g.title + '</div><div class="gsub">' + {Stars:'⭐',Cash:'💵',Gems:'💎'}[g.cur] + ' Earns ' + g.cur + '</div></div>';
   el.onclick = () => {
@@ -588,6 +594,7 @@ function renderGameGrid() { $('game-grid').innerHTML = ''; GAMES.forEach(g => {
   $('game-grid').appendChild(el);
 }); }
 renderGameGrid();
+document.querySelectorAll('#game-tabs .tab-btn').forEach(b => b.onclick = () => { gameTab = b.dataset.gt; renderGameGrid(); $('search').oninput({ target:$('search') }); });
 $('m-close').onclick = () => $('info-modal').classList.add('hidden');
 $('m-play').onclick = () => { $('info-modal').classList.add('hidden'); startGame(selectedGame.id); };
 
@@ -1271,7 +1278,7 @@ const angDiff = (a, b) => { let d = (b - a + Math.PI) % (Math.PI*2); if (d < 0) 
 // ---- Multiplayer: Roblox-style servers over PeerJS ----
 // Play on a game -> you are placed in a public server for that game (existing servers with space are joined first, otherwise you start one).
 // Private servers use a 6-digit code. Needs the free PeerJS cloud broker, or set PEER_OPTS to your own PeerServer if that is blocked on your network.
-const PEER_OPTS = {};            // e.g. { host:'peer.yoursite.com', port:443, secure:true, path:'/' }
+const PEER_OPTS = { config:{ iceServers:[ { urls:'stun:stun.l.google.com:19302' }, { urls:'stun:global.stun.twilio.com:3478' }, { urls:['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username:'openrelayproject', credential:'openrelayproject' } ] } };            // e.g. { host:'peer.yoursite.com', port:443, secure:true, path:'/' }
 const NS = 'bvx9k2', MAX_PLAYERS = 12;
 let introPeer = null, pendingIntro = null;
 const net = { kind:null, game:null, slot:0, code:null, introId:null, host:null, token:0 };
@@ -1375,7 +1382,8 @@ async function joinPrivate(code) {
   if (peer.disconnected) { try { peer.reconnect(); } catch (_) {} await new Promise(r => setTimeout(r, 1500)); }
   let r = 'free';
   for (let i = 0; i < 3; i++) { r = await askIntro(NS + '-prv-' + code, 6000); if (tok !== net.token) return; if (r !== 'free' && r !== 'timeout') break; await new Promise(x => setTimeout(x, 1200)); if (tok !== net.token) return; }
-  if (r === 'free' || r === 'timeout') { setJoinMsg('No server found with that code.'); return; }
+  if (r === 'free') { setJoinMsg('No server found with that code. Make sure the host still has the game open.'); return; }
+  if (r === 'timeout') { setJoinMsg('That server did not answer. The host may be offline, or your network blocks peer-to-peer connections.'); return; }
   if (r.full) { setJoinMsg('That server is full.'); return; }
   applyIntro(r); net.kind = 'private'; net.code = code; net.introId = NS + '-prv-' + code; net.game = r.game; $('my-peer-id').value = code; setJoinMsg('Joined!', true); updateSrv(); refreshFriendsUI();
   if (r.game && !state.activeGame && GAMES.some(g => g.id === r.game)) startGame(r.game, { room:true });
