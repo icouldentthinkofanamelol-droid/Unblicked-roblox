@@ -1,12 +1,12 @@
 // BlockyVerse account server: no dependencies, just Node 16+.
 // Run: node server.js
 // PORT=3000
-// OWNER_PASSWORD=your-secret-password
+// Owner is decided by account ID, not a password: 4794995913 is always an owner.
 // OWNER_IDS=1234567890,...
 
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const PORT = +process.env.PORT || 3000, DIR = __dirname, DATA = path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
-const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '11242013';
+const OWNER_ID = '4794995913';
 
 fs.mkdirSync(SAVES, { recursive:true });
 
@@ -27,7 +27,7 @@ if (!db.bannedInstalls) db.bannedInstalls = {};
 const used = new Set(db.usedIds);
 const names = new Map(Object.values(db.accounts).map(a => [a.name.toLowerCase(), a.id]));
 
-(process.env.OWNER_IDS || '').split(',').map(s => s.trim()).filter(id => /^\d{10}$/.test(id)).forEach(id => {
+[OWNER_ID].concat((process.env.OWNER_IDS || '').split(',')).map(s => s.trim()).filter(id => /^\d{10}$/.test(id)).forEach(id => {
   if (!db.owners.includes(id)) db.owners.push(id);
 });
 
@@ -213,7 +213,7 @@ http.createServer(async (req, res) => {
 
           const isOwnerName = name.toLowerCase() === 'owner1234';
 
-          if (isOwnerName && pw !== OWNER_PASSWORD) {
+          if (isOwnerName) {
             return send(res, 400, { error:'That username is reserved.' });
           }
 
@@ -233,8 +233,6 @@ http.createServer(async (req, res) => {
           };
 
           names.set(name.toLowerCase(), id);
-
-          if (isOwnerName && !db.owners.includes(id)) db.owners.push(id);
 
           persist();
 
@@ -371,5 +369,5 @@ http.createServer(async (req, res) => {
   });
 }).listen(PORT, () => {
   console.log('BlockyVerse running at http://localhost:' + PORT);
-  console.log('Owner account IDs: ' + (db.owners.join(', ') || '(none yet: sign up as owner1234 with OWNER_PASSWORD to create one)'));
+  console.log('Owner account IDs: ' + (db.owners.join(', ') || '(none)'));
 });
