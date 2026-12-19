@@ -236,7 +236,7 @@ select,textarea{background:#393b3d;border:0;color:#fff;border-radius:8px;padding
       <div id="quest-list"></div>
     </div>
     <div class="card" id="priv-card">
-      <div class="h2"><span>🔒 Private Servers</span><span id="net-status" style="font-size:12px;color:var(--mut)">Connecting...</span></div>
+      <div class="h2"><span>🔒 Private Servers</span><span style="font-size:12px;color:var(--mut)"><span id="srv-status">Server: Checking...</span> · <span id="net-status">Connecting...</span></span></div>
       <p style="font-size:13px;color:var(--mut)">Press Play on any game and you are placed in a public server, automatically joining one that already has players. For a private server, create a 6-digit code and give it to a friend, or type their code to join them.</p>
       <div class="priv-grid">
         <div><label>Your private server code</label>
@@ -346,7 +346,13 @@ if (typeof THREE === 'undefined') {
 
 const TIX_SVG = '<svg width="22" height="15" viewBox="0 0 22 15" style="vertical-align:-2px"><path d="M1.5 1.5h19v4a2 2 0 000 4v4h-19v-4a2 2 0 000-4z" fill="#f7c614" stroke="#a87b00" stroke-width="1.2"/><path d="M15 2.5v10" stroke="#a87b00" stroke-dasharray="1.6 1.6"/><text x="8" y="10" font-size="6.5" font-weight="800" fill="#7a5600" text-anchor="middle" font-family="Montserrat,sans-serif">TIX</text></svg>';
 // ---- Accounts live on the BlockyVerse server (server.js). Every account has a unique 10-digit account ID; owner status is decided by that ID. ----
-const API_URL = '';   // '' = the address that served this page. If you host this page elsewhere, put your server's address here, e.g. 'https://my-server.example.com'
+// '' = same origin as the page (correct on Railway, where server.js serves this page over HTTPS).
+// To host the page elsewhere, add <meta name="bv-api" content="https://your-app.up.railway.app"> in <head>.
+const API_URL = (() => {
+  const m = document.querySelector('meta[name="bv-api"]'); let u = (m && m.content || '').trim().replace(/\/+$/, '');
+  if (u && !/^https:\/\//i.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/i.test(u)) u = 'https://' + u.replace(/^https?:\/\//i, '');
+  return u;
+})();
 const API_OK = /^https?:$/.test(location.protocol) || API_URL !== '';
 const INSTALL_KEY = 'bv_install_id';
 let INSTALL_ID = '';
@@ -364,12 +370,24 @@ if (!ACCT || !/^\d{10}$/.test(String(ACCT.id || '')) || !TOKEN) { ACCT = null; T
 let SESSION = ACCT ? ACCT.id : null;
 let ACCOUNTS = {}; try { ACCOUNTS = JSON.parse(localStorage.getItem('bv_accounts') || '{}'); } catch(_) {}   // old device-only accounts, used once to carry progress over
 async function api(path, opts) {
-  if (!API_OK) return { ok:false, error:'Open the game from your BlockyVerse server (run "node server.js", then visit http://localhost:3000). A file opened directly cannot reach the account server.' };
+  if (!API_OK) return { ok:false, error:'Open the game from your BlockyVerse server (run "node server.js" locally, or use your Railway URL). A file opened directly cannot reach the account server.' };
   try {
     const r = await fetch(API_URL + path, Object.assign({ headers:Object.assign({ 'Content-Type':'application/json' }, TOKEN ? { Authorization:'Bearer ' + TOKEN } : {}) }, opts));
     const j = await r.json().catch(() => ({})); return Object.assign({ ok:r.ok, status:r.status }, j);
   } catch (_) { return { ok:false, error:'Could not reach the account server. Is it running?' }; }
 }
+// ---- Backend status: polls /api/ping with a timeout ----
+async function checkServer() {
+  const e = document.getElementById('srv-status'); if (!e) return;
+  let up = false;
+  if (API_OK) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+    try { const r = await fetch(API_URL + '/api/ping', { cache:'no-store', signal:ctl.signal }); const j = await r.json(); up = r.ok && j && j.ok === true; } catch (_) {}
+    clearTimeout(t);
+  }
+  e.textContent = up ? 'Server: Online' : 'Server: Down'; e.style.color = up ? '#4ade80' : '#ff7b72';
+}
+checkServer(); setInterval(checkServer, 30000);
 const apiPost = (p, b) => api(p, { method:'POST', body:JSON.stringify(b || {}) });
 let _pushT = 0;
 function pushSave(o) { if (!TOKEN) return; clearTimeout(_pushT); _pushT = setTimeout(() => { api('/api/save', { method:'PUT', body:JSON.stringify(o) }); }, 2500); }

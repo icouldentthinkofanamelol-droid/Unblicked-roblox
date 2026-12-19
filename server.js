@@ -1,12 +1,14 @@
 // BlockyVerse account server: no dependencies, just Node 16+.
 // Run: node server.js
-// PORT=3000
-// OWNER_PASSWORD=your-secret-password
+// PORT (set by Railway; defaults to 3000 for local use only)
+// OWNER_PASSWORD=your-secret-password (required to create the owner1234 account; no default)
+// DATA_DIR=/data (optional: path of a persistent volume)
 // OWNER_IDS=1234567890,...
 
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const PORT = +process.env.PORT || 3000, DIR = __dirname, DATA = path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
-const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '11242013';
+const PORT = +process.env.PORT || 3000, DIR = __dirname, DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(DIR, 'data'), SAVES = path.join(DATA, 'saves');
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
+if (!OWNER_PASSWORD) console.warn('OWNER_PASSWORD is not set: the reserved owner1234 account cannot be created.');
 
 fs.mkdirSync(SAVES, { recursive:true });
 
@@ -106,7 +108,8 @@ const send = (res, code, o) => {
     'Content-Type':'application/json',
     'Access-Control-Allow-Origin':'*',
     'Access-Control-Allow-Headers':'Content-Type, Authorization',
-    'Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS'
+    'Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS',
+    'Cache-Control':'no-store'
   });
   res.end(JSON.stringify(o));
 };
@@ -213,7 +216,7 @@ http.createServer(async (req, res) => {
 
           const isOwnerName = name.toLowerCase() === 'owner1234';
 
-          if (isOwnerName && pw !== OWNER_PASSWORD) {
+          if (isOwnerName && (!OWNER_PASSWORD || pw !== OWNER_PASSWORD)) {
             return send(res, 400, { error:'That username is reserved.' });
           }
 
@@ -353,7 +356,7 @@ http.createServer(async (req, res) => {
 
   const f = path.normalize(path.join(DIR, p));
 
-  if (!f.startsWith(DIR + path.sep) || f.startsWith(DATA) || /server\.js$/.test(f)) {
+  if (!f.startsWith(DIR + path.sep) || f.startsWith(DATA) || /(^|[\\/])\./.test(path.relative(DIR, f)) || /server\.js$/.test(f)) {
     res.writeHead(404);
     return res.end();
   }
@@ -369,7 +372,7 @@ http.createServer(async (req, res) => {
     });
     res.end(d);
   });
-}).listen(PORT, () => {
-  console.log('BlockyVerse running at http://localhost:' + PORT);
+}).listen(PORT, '0.0.0.0', () => {
+  console.log('BlockyVerse listening on 0.0.0.0:' + PORT);
   console.log('Owner account IDs: ' + (db.owners.join(', ') || '(none yet: sign up as owner1234 with OWNER_PASSWORD to create one)'));
-});
+});
