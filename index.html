@@ -1345,6 +1345,8 @@ addEventListener('keydown', e => {
   if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && state.activeGame) toggleShiftLock();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+// right-drag turns the camera, so no browser menu over the game (text boxes keep theirs)
+addEventListener('contextmenu', e => { if (e.target.tagName === 'CANVAS' || (state.activeGame && !typing())) e.preventDefault(); }, true);
 function toggleShiftLock() {
   state.shiftLock = !state.shiftLock;
   const b = $('shiftlock-btn'); b.textContent = 'Shift Lock: ' + (state.shiftLock ? 'ON [Shift]' : 'OFF [Shift]'); b.classList.toggle('on', state.shiftLock);
