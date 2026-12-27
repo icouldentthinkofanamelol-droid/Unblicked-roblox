@@ -233,7 +233,7 @@ select,textarea{background:#393b3d;border:0;color:#fff;border-radius:8px;padding
       <div class="games" id="game-grid"></div>
     </div>
     <div class="card">
-      <div class="h2"><span>Daily login reward</span><button id="daily-btn" class="btn btn-gold">Claim +100 Tix</button></div>
+      <div class="h2"><span>Daily login reward</span><button id="daily-btn" class="btn btn-gold">Claim +20 Tix</button></div>
       <p style="font-size:13px;color:var(--mut)">Log in every day for 100 Tix. Report rule-breakers from the in-game menu: if the server host (in-game) or the site owner (website) confirms a ban, you earn 250 Tix (one report every 12 hours).</p>
       <div id="quest-list"></div>
     </div>
@@ -561,12 +561,12 @@ document.querySelectorAll('#main-tabs .tab-btn').forEach(btn => {
 
 function renderDailyAndQuests() {
   const today = new Date().toDateString(), dBtn = $('daily-btn');
-  dBtn.textContent = state.lastDaily === today ? 'Claimed ✓' : 'Claim +100 Tix';
+  dBtn.textContent = state.lastDaily === today ? 'Claimed ✓' : 'Claim +20 Tix';
   dBtn.disabled = state.lastDaily === today;
   dBtn.onclick = () => {
     if (state.lastDaily === today) return;
     if (ACCT) { wallet('daily').then(renderDailyAndQuests); return; }
-    state.lastDaily = today; state.tix += 100; updateCurrencyUI('tix'); renderDailyAndQuests();
+    state.lastDaily = today; state.tix += 20; updateCurrencyUI('tix'); renderDailyAndQuests();
   };
   renderQuests();
 }
